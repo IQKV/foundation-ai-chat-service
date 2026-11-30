@@ -5,6 +5,10 @@ Base path: `/api/v1/aichat`
 All endpoints require a valid RS256 JWT issued by the IAM service unless marked as public.
 The JWT must be passed as a `Bearer` token in the `Authorization` header.
 
+Chat endpoints additionally require a resolvable tenant — either the `X-Tenant-ID` header or a
+`tenant_id` claim in the JWT. Requests without a resolvable tenant are rejected with `400`.
+Admin endpoints are cross-tenant and require no tenant header.
+
 ---
 
 ### Ping (Reachability Probes)
@@ -20,6 +24,20 @@ The JWT must be passed as a `Bearer` token in the `Authorization` header.
 `GET /tenant/ping` verifies that tenant resolution (from `X-Tenant-ID` header or JWT `tenant_id` claim) is working correctly.
 
 `GET /admin/ping` confirms the caller's JWT is decoded correctly and carries the `PLATFORM_ADMIN` authority.
+
+Response shapes:
+
+```json
+{ "message": "pong", "timestamp": "2026-10-06T12:30:46Z" }
+```
+
+```json
+{ "message": "pong", "tenantKey": "xk7f2b9a", "timestamp": "2026-10-06T12:30:46Z" }
+```
+
+```json
+{ "message": "pong", "actorId": "a1b2c3d4-...", "timestamp": "2026-10-06T12:30:46Z" }
+```
 
 ---
 
@@ -39,12 +57,14 @@ Request body:
 ```json
 {
     "sessionId": "6f54d678-4830-43fd-ab0a-314f8f445885",
-    "content": "What is Spring AI?"
+    "content": "What is Spring AI?",
+    "model": "llama3.1:8b"
 }
 ```
 
 - `sessionId` — optional. Omit to start a new conversation; include to continue an existing one.
-- `content` — required. Maximum **4 000 characters** (enforced by both the frontend and the backend).
+- `content` — required and must not be blank.
+- `model` — optional. When omitted, the configured default model (`iqkv.ai.default-model`) is used.
 
 Response:
 
@@ -61,9 +81,18 @@ Response:
 - `sessionId` — the session UUID (newly created or existing).
 - `sessionTitle` — set from the first 60 characters of the first user message.
 - `reply` — the LLM's response. May take up to 3 minutes for long generations.
-- `model` — the Ollama model that produced the reply.
+- `model` — the model that produced the reply.
 
-> **Timeout note:** LLM inference can take 60–180 seconds depending on model and prompt length. The gateway route has a 180-second response timeout configured to accommodate this.
+Behaviour notes:
+
+- **Blank input** (empty or only invisible characters) is rejected with `400`.
+- **Oversized input** — `content` longer than `iqkv.ai.max-input-chars` is **truncated** (not rejected) before being sent to the model.
+- **Prompt injection** — messages matching a guard rule are rejected with `400` before anything is persisted. The matched rule is logged but never returned.
+- **Non-English input** — non-Latin script receives a fixed English-only reply; the message is still stored and the call returns `200`. No model call is made.
+- **Empty model reply** — returns `502`.
+- **System-prompt leak** — a reply that echoes the system prompt verbatim is replaced with a safe fallback reply.
+
+> **Timeout note:** LLM inference can take 60–180 seconds depending on model and prompt length. The server connection timeout is configured to 180 seconds to accommodate this.
 
 #### GET /chat/sessions — List sessions
 
@@ -122,26 +151,36 @@ Response:
 }
 ```
 
-Message `role` values: `USER`, `ASSISTANT`, `SYSTEM`.
+Messages are ordered by `created_at ASC`. Message `role` values: `USER`, `ASSISTANT`, `SYSTEM`.
 
 Only the session owner can read their session's messages. Attempts to access another user's session return `404`.
 
 #### DELETE /chat/sessions/{sessionId} — Delete session
 
 Returns `204 No Content`. Deleting a session cascades to all its messages (`ON DELETE CASCADE`).
-Only the session owner can delete their own session.
+Only the session owner can delete their own session; otherwise `404` is returned.
 
 ---
 
 ### Admin
 
-| Method | Path              | Auth                 | Description                                    |
-| ------ | ----------------- | -------------------- | ---------------------------------------------- |
-| `GET`  | `/admin/sessions` | JWT `PLATFORM_ADMIN` | List all sessions across all users (paginated) |
+| Method | Path                                   | Auth                 | Description                        |
+| ------ | -------------------------------------- | -------------------- | ---------------------------------- |
+| `GET`  | `/admin/sessions`                      | JWT `PLATFORM_ADMIN` | List all sessions across all users |
+| `GET`  | `/admin/sessions/{sessionId}/messages` | JWT `PLATFORM_ADMIN` | Get messages for any session by ID |
 
-Query parameters: `limit` (default 20), `offset` (default 0).
+Query parameters:
 
-Admin endpoints are cross-user — no `X-Tenant-ID` or ownership check applied.
+| Endpoint                               | Parameter | Default |
+| -------------------------------------- | --------- | ------- |
+| `/admin/sessions`                      | `limit`   | 100     |
+| `/admin/sessions`                      | `offset`  | 0       |
+| `/admin/sessions/{sessionId}/messages` | `limit`   | 200     |
+| `/admin/sessions/{sessionId}/messages` | `offset`  | 0       |
+
+Admin endpoints are cross-user and cross-tenant — no `X-Tenant-ID` or ownership check is applied.
+Response shapes match the member endpoints. `GET /admin/sessions/{sessionId}/messages` returns `404`
+if the session does not exist.
 
 ---
 
@@ -161,33 +200,42 @@ All errors follow RFC 7807 `ProblemDetail` format:
 }
 ```
 
-| Status | When                                                          |
-| ------ | ------------------------------------------------------------- |
-| 400    | Validation failure (missing content, content too long)        |
-| 401    | Missing or invalid JWT                                        |
-| 403    | Insufficient authority (e.g. accessing admin endpoints)       |
-| 404    | Session not found or not owned by the caller                  |
-| 502    | LLM backend error (Ollama unreachable, model not found, etc.) |
-| 500    | Unexpected internal error                                     |
+| Status | When                                                                                                      |
+| ------ | --------------------------------------------------------------------------------------------------------- |
+| 400    | Validation failure (blank content), empty message, prompt-injection block, missing tenant, malformed body |
+| 401    | Missing or invalid JWT                                                                                    |
+| 403    | Insufficient authority (e.g. accessing admin endpoints), plan upgrade required                            |
+| 404    | Session not found or not owned by the caller                                                              |
+| 405    | HTTP method not supported                                                                                 |
+| 406    | Response media type not acceptable                                                                        |
+| 415    | Request media type not supported                                                                          |
+| 502    | LLM backend error (Ollama unreachable, model not found, empty reply) or upstream Billing service error    |
+| 500    | Unexpected internal error                                                                                 |
 
 ---
 
-### Prompt Engineering Controls
+### Prompt Engineering & Guard Controls
 
-The system prompt, input limit, output token budget, and temperature are configurable via environment variables — no rebuild required:
+The system prompt, token budgets, temperature, default model, and the prompt-injection guard are
+configurable via environment variables — no rebuild required:
 
-| Variable               | Default    | Description                                         |
-| ---------------------- | ---------- | --------------------------------------------------- |
-| `AI_SYSTEM_PROMPT`     | (built-in) | System message injected on every call               |
-| `AI_MAX_INPUT_CHARS`   | 4000       | User message truncation limit                       |
-| `AI_MAX_OUTPUT_TOKENS` | 1024       | Maximum tokens the LLM may generate per response    |
-| `AI_TEMPERATURE`       | 0.7        | Response creativity (0.0 = focused, 1.0 = creative) |
+| Property                    | Env var                               | Default     | Description                                         |
+| --------------------------- | ------------------------------------- | ----------- | --------------------------------------------------- |
+| `iqkv.ai.system-prompt`     | `AI_SYSTEM_PROMPT`                    | (built-in)  | System message injected on every call               |
+| `iqkv.ai.max-input-chars`   | `AI_MAX_INPUT_CHARS`                  | 4000        | User message truncation limit                       |
+| `iqkv.ai.max-output-tokens` | `AI_MAX_OUTPUT_TOKENS`                | 1024        | Maximum tokens the LLM may generate per response    |
+| `iqkv.ai.temperature`       | `AI_TEMPERATURE`                      | 0.7         | Response creativity (0.0 = focused, 1.0 = creative) |
+| `iqkv.ai.default-model`     | `SPRING_AI_OLLAMA_CHAT_OPTIONS_MODEL` | llama3.1:8b | Model used when the request omits `model`           |
+| `iqkv.ai.guard.enabled`     | `AI_GUARD_ENABLED`                    | true        | Prompt-injection guard on/off                       |
+
+The model can call two platform tools on demand: `getAvailablePlans` (fetches plans from the Billing
+service) and `getCurrentUserProfile` (reads the caller's name and plan from JWT claims).
 
 ---
 
 ### Interactive Documentation
 
 Swagger UI is available at `http://localhost:8080/swagger-ui.html` when running locally.
-The Gateway aggregates the AI Chat spec at `/api/v1/aichat/api-docs`.
+The OpenAPI spec is served at `/api-docs`. The Gateway can aggregate the spec at `/api/v1/aichat/api-docs`.
 
 > Auth legend: `public` = no token required; `JWT` = valid Bearer token; `JWT PLATFORM_ADMIN` = JWT with platform administrator authority.
