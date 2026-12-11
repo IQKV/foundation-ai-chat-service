@@ -7,7 +7,7 @@
 
     <!-- chat_sessions — one row per conversation.
          Scoped to the tenant schema (t_{tenantKey}) by TenantLiquibaseRunner. -->
-    <changeSet id="20261005100000-create-chat-sessions-table" author="iqkv">
+    <changeSet id="20261005112114-create-chat-sessions-table" author="iqkv">
         <createTable tableName="chat_sessions">
             <column name="id" type="UUID">
                 <constraints primaryKey="true" nullable="false"/>

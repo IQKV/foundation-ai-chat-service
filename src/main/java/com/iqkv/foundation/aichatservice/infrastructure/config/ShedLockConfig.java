@@ -27,7 +27,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * Wires ShedLock to its JDBC provider backed by the {@code public.shedlock} table.
  *
  * <p>The table is created by the Liquibase migration
- * {@code db/changelog/system/20261013120000-create-shedlock-table.xml}.
+ * {@code db/changelog/system/20261013115316-create-shedlock-table.xml}.
  *
  * <p>{@code usingDbTime()} ensures lock expiry is evaluated using the database clock,
  * which prevents split-brain issues on hosts with clock skew.
