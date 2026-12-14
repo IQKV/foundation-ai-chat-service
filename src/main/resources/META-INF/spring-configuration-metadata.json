@@ -45,6 +45,12 @@
             "description": "AI chat prompt framing and token budgets applied to every chat request."
         },
         {
+            "name": "iqkv.ai.guard",
+            "type": "com.iqkv.foundation.aichatservice.infrastructure.config.AiChatProperties$Guard",
+            "sourceType": "com.iqkv.foundation.aichatservice.infrastructure.config.AiChatProperties",
+            "description": "Prompt-injection guard applied to every chat request: input rejection and the output leak check."
+        },
+        {
             "name": "iqkv.auth",
             "type": "com.iqkv.foundation.aichatservice.infrastructure.config.AuthConfigurationProperties",
             "sourceType": "com.iqkv.foundation.aichatservice.infrastructure.config.AuthConfigurationProperties",
@@ -227,6 +233,12 @@
             "type": "java.lang.String",
             "description": "Ollama model tag used when the client request omits the model field. Reads the same env var (SPRING_AI_OLLAMA_CHAT_OPTIONS_MODEL) as spring.ai.ollama.chat.model.",
             "defaultValue": "llama3.1:8b"
+        },
+        {
+            "name": "iqkv.ai.guard.enabled",
+            "type": "java.lang.Boolean",
+            "description": "When false, messages are forwarded to the model unfiltered and replies are not checked for system-prompt leakage — a kill switch for false positives.",
+            "defaultValue": true
         },
         {
             "name": "iqkv.auth.jwt.jwks-uri",
