@@ -1,4 +1,4 @@
-# Foundation AI Chat Service 💬
+# Foundation AI Chat Service
 
 Spring AI integration template on the iQ Key Value platform. Demonstrates how to wire a multi-tenant, JWT-secured chat endpoint to a local Ollama instance within the standard foundation microservice layout. Works with any OpenAI-compatible provider via config.
 
@@ -195,10 +195,6 @@ src/main/java/com/iqkv/foundation/aichatservice/
 └── AiChatServiceApplication.java
 ```
 
-## License
-
-This project is licensed under the Apache License. See the [LICENSE](LICENSE) file for details.
-
 ## Contributing
 
 Please read our [Contributing Guidelines](.github/CONTRIBUTING.md) and [Code of Conduct](.github/CODE_OF_CONDUCT.md).
@@ -217,3 +213,7 @@ Please read our [Contributing Guidelines](.github/CONTRIBUTING.md) and [Code of 
 - **Quality Tools**: Checkstyle, JaCoCo (60% gate), ArchUnit, commit convention enforcement
 
 > See [AGENTS.md](AGENTS.md) for repository structure and agent guidelines.
+
+## License
+
+This project is licensed under the Apache License. See the [LICENSE](LICENSE) file for details.

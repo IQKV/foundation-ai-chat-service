@@ -1,4 +1,4 @@
-# Foundation AI Chat Service 🚀
+# Foundation AI Chat Service
 
 GitHub template demonstrating Spring AI integration on the iQ Key Value platform. Extends the standard `foundation-microservice-project-layout` with a working chat feature backed by Ollama — use it as a starting point for services that need locally-hosted LLM-backed conversational capabilities.
 
@@ -167,10 +167,6 @@ docker compose -f compose.container.yaml up -d
     └── db/changelog/   # Liquibase changelogs ({system,tenant})
 ```
 
-## License
-
-This project is licensed under the Apache License. See the [LICENSE](LICENSE) file for details.
-
 ## Branch Strategy
 
 > **Template note:** The strategy below is the default shipped with this template. Replace it with whatever model fits your team — update branch names, CI triggers, and protection rules to match.
@@ -210,3 +206,7 @@ Please read our [Contributing Guidelines](.github/CONTRIBUTING.md) and [Code of 
 - **Quality Tools**: Checkstyle, JaCoCo (60% gate), ArchUnit, commit convention enforcement
 
 > See [AGENTS.md](AGENTS.md) for repository structure and agent guidelines.
+
+## License
+
+This project is licensed under the Apache License. See the [LICENSE](LICENSE) file for details.
